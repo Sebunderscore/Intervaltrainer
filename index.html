@@ -34,6 +34,25 @@
             --shadow-lifted: 0 4px 12px rgba(0, 0, 0, 0.08), 0 16px 32px rgba(0, 0, 0, 0.08);
         }
 
+        /* Sing-back mode: dark violet theme so it is unmistakably a different mode */
+        body.sing-mode {
+            --bg-primary: #0e0d16;
+            --bg-secondary: #191826;
+            --bg-tertiary: #2b2940;
+            --bg-warm: #211f31;
+            --accent-primary: #9d8cff;
+            --accent-secondary: #8573f5;
+            --text-primary: #f1effa;
+            --text-secondary: #a7a2c3;
+            --text-muted: #6f6a8c;
+            --border-color: rgba(255, 255, 255, 0.07);
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3);
+            --shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+            --shadow-lifted: 0 4px 12px rgba(0, 0, 0, 0.4), 0 16px 32px rgba(0, 0, 0, 0.4);
+            color-scheme: dark;
+        }
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
             background-color: var(--bg-primary);
@@ -41,6 +60,105 @@
             min-height: 100vh;
             -webkit-font-smoothing: antialiased;
             line-height: 1.5;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        /* Practice toggle (Quiz / Sing) in the header */
+        .practice-toggle {
+            display: flex;
+            background: var(--bg-tertiary);
+            border-radius: 999px;
+            padding: 3px;
+        }
+
+        .practice-btn {
+            padding: 7px 16px;
+            background: transparent;
+            border: none;
+            border-radius: 999px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .practice-btn.active {
+            background: var(--accent-primary);
+            color: white;
+            box-shadow: var(--shadow-soft);
+        }
+
+        body.sing-mode .practice-btn.active {
+            color: #0e0d16;
+        }
+
+        body.sing-mode .segment-btn.active {
+            background: #3d3a58;
+        }
+
+        /* Sing panel: only visible in sing mode */
+        .sing-panel {
+            display: none;
+            text-align: center;
+            padding: 8px 0 4px;
+        }
+
+        body.sing-mode .sing-panel {
+            display: block;
+        }
+
+        body.sing-mode .score-pills,
+        body.sing-mode #answerSection,
+        body.sing-mode #feedback,
+        body.sing-mode .stats-row {
+            display: none !important;
+        }
+
+        .sing-counter {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .sing-answer {
+            min-height: 34px;
+            margin: 14px 0;
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--accent-primary);
+        }
+
+        .reveal-btn {
+            padding: 9px 18px;
+            background: var(--bg-warm);
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        .reveal-btn:hover:not(:disabled) {
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+        }
+
+        .reveal-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .sing-hint {
+            margin-top: 18px;
+            font-size: 11px;
+            color: var(--text-muted);
         }
 
         /* Loading Overlay */
@@ -987,6 +1105,10 @@
             <div class="logo-icon">♪</div>
             <div class="logo-text">Interval Trainer</div>
         </div>
+        <div class="practice-toggle" role="group" aria-label="Practice mode">
+            <button class="practice-btn active" data-practice="quiz">Quiz</button>
+            <button class="practice-btn" data-practice="sing">Sing</button>
+        </div>
     </header>
 
     <!-- Status Bar -->
@@ -1059,7 +1181,7 @@
             <!-- Quiz Card -->
             <section class="quiz-card">
                 <div class="quiz-header">
-                    <span class="quiz-title">Which interval do you hear?</span>
+                    <span class="quiz-title" id="quizTitle">Which interval do you hear?</span>
                     <div class="score-pills">
                         <div class="score-pill">
                             <span class="score-number correct" id="correctScore">0</span>
@@ -1079,6 +1201,13 @@
                     <button class="next-btn" id="playBtn" disabled title="New interval">
                         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                     </button>
+                </div>
+
+                <div class="sing-panel">
+                    <div class="sing-counter" id="singCounter">Press play to start</div>
+                    <div class="sing-answer" id="singAnswer"></div>
+                    <button class="reveal-btn" id="revealBtn" disabled>Show interval</button>
+                    <div class="sing-hint">Space = next interval · R = replay</div>
                 </div>
 
                 <div class="answer-section" id="answerSection">
@@ -1320,7 +1449,9 @@
             questionCount: 0,
             volume: 0.7,
             answered: true,
-            hasActiveQuestion: false
+            hasActiveQuestion: false,
+            practice: 'quiz',   // 'quiz' = answer the interval, 'sing' = just listen and sing back
+            singCount: 0
         };
 
         // ============================================
@@ -1357,7 +1488,8 @@
         // ============================================
 
         function generateQuestion() {
-            if (!state.answered && state.hasActiveQuestion) {
+            const singing = state.practice === 'sing';
+            if (!singing && !state.answered && state.hasActiveQuestion) {
                 return;
             }
 
@@ -1385,22 +1517,73 @@
 
             state.currentInterval = interval;
             state.currentNotes = { note1, note2, baseNote, secondNote };
-            state.answered = false;
             state.hasActiveQuestion = true;
-            state.questionCount++;
-
-            document.getElementById('questionCount').textContent = state.questionCount;
 
             clearPianoHighlights();
 
             playInterval(note1, note2, state.mode);
 
             document.getElementById('replayBtn').disabled = false;
+
+            if (singing) {
+                // Nothing to answer: next is always available
+                state.answered = true;
+                state.singCount++;
+                document.getElementById('singCounter').textContent = 'Interval ' + state.singCount;
+                document.getElementById('singAnswer').textContent = '';
+                document.getElementById('revealBtn').disabled = false;
+                document.getElementById('playBtn').disabled = false;
+                return;
+            }
+
+            state.answered = false;
+            state.questionCount++;
+            document.getElementById('questionCount').textContent = state.questionCount;
             document.getElementById('playBtn').disabled = true;
 
             updateAnswerButtons(available);
 
             document.getElementById('feedback').classList.remove('show');
+        }
+
+        function revealSingAnswer() {
+            if (state.practice !== 'sing' || !state.currentInterval) return;
+            const i = state.currentInterval;
+            document.getElementById('singAnswer').textContent = `${i.name} (${i.short})`;
+            document.getElementById('revealBtn').disabled = true;
+            showVisualization();
+        }
+
+        function setPractice(practice) {
+            if (practice === state.practice) return;
+            state.practice = practice;
+            const singing = practice === 'sing';
+
+            document.body.classList.toggle('sing-mode', singing);
+            document.querySelectorAll('[data-practice]').forEach(b => {
+                b.classList.toggle('active', b.dataset.practice === practice);
+            });
+            document.getElementById('quizTitle').textContent = singing
+                ? 'Listen, then sing it back'
+                : 'Which interval do you hear?';
+
+            // Start fresh in the new mode so no half-finished question carries over
+            state.answered = true;
+            state.hasActiveQuestion = false;
+            state.currentInterval = null;
+            state.currentNotes = null;
+            clearPianoHighlights();
+            document.getElementById('answerSection').innerHTML = '';
+            document.getElementById('feedback').classList.remove('show');
+            document.getElementById('singAnswer').textContent = '';
+            document.getElementById('singCounter').textContent = state.singCount
+                ? 'Interval ' + state.singCount
+                : 'Press play to start';
+            document.getElementById('revealBtn').disabled = true;
+            document.getElementById('replayBtn').disabled = true;
+            if (samplesLoaded) document.getElementById('playBtn').disabled = false;
+
+            try { localStorage.setItem('intervalTrainerPractice', practice); } catch (e) {}
         }
 
         function updateAnswerButtons(available) {
@@ -1683,12 +1866,38 @@
             }
         });
 
+        document.querySelectorAll('[data-practice]').forEach(btn => {
+            btn.addEventListener('click', () => setPractice(btn.dataset.practice));
+        });
+
+        document.getElementById('revealBtn').addEventListener('click', revealSingAnswer);
+
+        // Keyboard shortcuts in sing mode: Space/Enter = next, R = replay
+        document.addEventListener('keydown', (e) => {
+            if (state.practice !== 'sing' || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.target.tagName === 'INPUT') return;
+            const playBtn = document.getElementById('playBtn');
+            const replayBtn = document.getElementById('replayBtn');
+            if (e.code === 'Space' || e.key === 'Enter') {
+                e.preventDefault();
+                // Blur so the focused button doesn't also fire on keyup
+                if (document.activeElement) document.activeElement.blur();
+                if (!playBtn.disabled) playBtn.click();
+            } else if (e.key === 'r' || e.key === 'R') {
+                if (!replayBtn.disabled) replayBtn.click();
+            }
+        });
+
         // ============================================
         // INITIALIZATION
         // ============================================
 
         createPiano();
         createIntervalGrid();
+
+        try {
+            if (localStorage.getItem('intervalTrainerPractice') === 'sing') setPractice('sing');
+        } catch (e) {}
 
         loadSamples().catch(error => {
             console.error('Error loading samples:', error);
