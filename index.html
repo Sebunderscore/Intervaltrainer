@@ -248,6 +248,12 @@
     <main class="frames"></main>
 
     <script>
+        // iOS: treat this page as media playback, so the silent switch
+        // doesn't mute the trainers on the iPhone speaker (iOS 17+)
+        try {
+            if (navigator.audioSession) navigator.audioSession.type = 'playback';
+        } catch (e) {}
+
         // Where each trainer lives. Rhythm is its own GitHub Pages site;
         // in a local preview (port 8789, also from a phone on the same wifi)
         // it runs on its own server on port 8788 of the same machine.
